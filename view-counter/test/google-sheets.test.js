@@ -352,3 +352,18 @@ test('dashboard setup: open-ended ranges, helper formulas for new rows, lists', 
   // Second run: nothing new to fill
   assert.equal(env.ctx.fillHelperRows_(data), 0);
 });
+
+test('URL cells: hidden links become addresses, tracking tails go, plain URLs stay', () => {
+  const env = createEnv(makeSheet(), {});
+  const cells = [['Посилання'], ['https://a.ua/x?utm_source=chatgpt.com'], ['https://on.od.ua/p/#google_vignette'], ['']];
+  const links = ['https://b.ua/y/?utm_source=chatgpt.com&id=5', null, null, null];
+  const written = {};
+  const sheet = {
+    getRange: (row, col, n) => (n ? {
+      getValues: () => cells, getFormulas: () => cells.map(() => ['']),
+      getRichTextValues: () => links.map((l) => [{ getLinkUrl: () => l }]),
+    } : { setValue: (v) => { written[row] = v; } }),
+  };
+  env.ctx.cleanUrlCells_(sheet, 2, 4, 5);
+  assert.deepEqual({ ...written }, { 2: 'https://b.ua/y/?id=5', 3: 'https://a.ua/x' });
+});

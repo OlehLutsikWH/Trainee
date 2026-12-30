@@ -161,6 +161,7 @@ function fillHelperRows_(sheet) {
   var last = sheet.getLastRow();
   if (last <= cols.headerRow) return 0;
   var first = cols.headerRow + 1;
+  if (cols.url) cleanUrlCells_(sheet, first, last - cols.headerRow, cols.url);
   var data = sheet.getRange(first, 1, last - cols.headerRow, sheet.getLastColumn()).getValues();
   var L = {};
   Object.keys(cols).forEach(function (k) { if (k !== 'headerRow') L[k] = colLetter_(cols[k]); });
@@ -275,4 +276,41 @@ function appendToList_(sh, headerRe, names) {
       return;
     }
   }
+}
+
+/**
+ * У колонці URL має бути сама адреса: формули ключів і дублів бачать лише текст клітинки.
+ * Лінк під текстом («Посилання») або =HYPERLINK замінює на адресу, прибирає хвости utm_*.
+ */
+function cleanUrlCells_(sheet, first, count, col) {
+  var range = sheet.getRange(first, col, count, 1);
+  var values = range.getValues();
+  var formulas = range.getFormulas ? range.getFormulas() : null;
+  var rich = null;
+  values.forEach(function (v, i) {
+    var text = String(v[0]).trim();
+    var url = /^https?:\/\//i.test(text) ? text : '';
+    if (!url && text !== '') {
+      var m = formulas && formulas[i][0].match(/^=HYPERLINK\(\s*"([^"]+)"/i);
+      if (m) url = m[1];
+      else {
+        rich = rich || (range.getRichTextValues ? range.getRichTextValues() : []);
+        var link = rich[i] && rich[i][0] && rich[i][0].getLinkUrl();
+        if (link && /^https?:\/\//i.test(link)) url = link;
+      }
+    }
+    if (!url) return;
+    var clean = stripTracking_(url);
+    // Звичайні адреси без міток не чіпаємо
+    if (clean !== text && (url !== text || /[?&](utm_[a-z]+|fbclid|gclid)=/i.test(url))) {
+      sheet.getRange(first + i, col).setValue(clean);
+    }
+  });
+}
+
+function stripTracking_(url) {
+  var parts = url.split('#')[0].split('?');
+  if (parts.length < 2) return parts[0];
+  var query = parts[1].split('&').filter(function (p) { return p && !/^(utm_[a-z]+|fbclid|gclid)=/i.test(p); });
+  return parts[0] + (query.length ? '?' + query.join('&') : '');
 }

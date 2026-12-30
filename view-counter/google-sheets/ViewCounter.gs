@@ -240,6 +240,7 @@ function isAuto_(note) {
 
 function writeViews_(cell, result) {
   var current = cell.getValue();
+  if (/^\s*[—–-]\s*$/.test(String(current))) current = ''; // прочерк = даних немає
   var note = cell.getNote();
   // Вписане вручну не чіпаємо
   if (current !== '' && !isAuto_(note)) return;
