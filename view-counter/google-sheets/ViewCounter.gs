@@ -20,6 +20,8 @@ var VC = {
   BATCH_SIZE: 15,               // сторінок, що завантажуються паралельно
   TIME_BUDGET_MS: 4.5 * 60 * 1000, // Google обмежує один запуск ~6 хв; решту — наступним запуском
   MAX_ROWS_ON_EDIT: 25,         // скільки вставлених рядків рахувати одразу при вставці
+  EDIT_BUDGET_MS: 90 * 1000,
+  RETRY_BUDGET_MS: 60 * 1000,   // скільки чекати на сайти по одному, коли пакетний запит не вдався    // при вставці рахуємо недовго; решту — окремим запуском за хвилину
   DAILY_HOUR: 6,                // щоденне оновлення переглядів (година за часовим поясом таблиці)
   AUTO: 'авто',
   MANUAL: 'вручну',
@@ -93,6 +95,16 @@ function updateSelected() {
   var rows = [];
   for (var r = range.getRow(); r <= range.getLastRow(); r++) rows.push(r);
   startUpdate_(rows);
+}
+
+/** Додає рядки до черги, яку дорахує continueUpdate за хвилину. */
+function queueRows_(rows) {
+  var props = PropertiesService.getDocumentProperties();
+  var pending = JSON.parse(props.getProperty('pendingRows') || '[]');
+  rows.forEach(function (r) { if (pending.indexOf(r) < 0) pending.push(r); });
+  props.setProperty('pendingRows', JSON.stringify(pending));
+  deleteTriggers_('continueUpdate');
+  ScriptApp.newTrigger('continueUpdate').timeBased().after(60 * 1000).create();
 }
 
 /** Продовження довгого оновлення (запускається тригером за часом). */
@@ -202,7 +214,8 @@ function handleEdit(e) {
         '. Для решти натисніть «' + VC.MENU + ' → Оновити дані».');
       rows = rows.slice(0, VC.MAX_ROWS_ON_EDIT);
     }
-    updateRows_(sheet, cols, rows, Date.now() + VC.TIME_BUDGET_MS);
+    var left = updateRows_(sheet, cols, rows, Date.now() + VC.EDIT_BUDGET_MS);
+    if (left.length) queueRows_(left);
   }
 }
 
@@ -364,7 +377,11 @@ function fetchAllSafe_(requests) {
   try {
     return UrlFetchApp.fetchAll(requests).map(wrapResponse_);
   } catch (e) {
+    // Один сайт зламав увесь пакет — перепитуємо по одному, але не довше хвилини,
+    // щоб запуск не впирався в 6-хвилинний ліміт Google (решту оновить наступний запуск)
+    var stop = Date.now() + VC.RETRY_BUDGET_MS;
     return requests.map(function (req) {
+      if (Date.now() > stop) return { error: 'сайт не відповів вчасно — спробую під час наступного оновлення' };
       try {
         return wrapResponse_(UrlFetchApp.fetch(req.url, req));
       } catch (err) {
