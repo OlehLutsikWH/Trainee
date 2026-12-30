@@ -80,6 +80,7 @@ function createEnv(sheet, pages, extra = {}) {
     const chain = {
       forSpreadsheet: () => chain, onEdit: () => { t.kind = 'edit'; return chain; },
       timeBased: () => chain, after: (ms) => { t.kind = 'time'; t.after = ms; return chain; },
+      everyDays: () => { t.kind = 'daily'; return chain; }, atHour: (h) => { t.hour = h; return chain; },
       create: () => { triggers.push(t); return t; },
     };
     return chain;
@@ -161,11 +162,11 @@ test('setup adds the reach column next to views and installs the edit trigger', 
   assert.deepEqual(sheet.values[0], ['№', 'Проєкт', 'URL', 'Перегляди', 'Охоплення (оцінка)', 'Рівень']);
   assert.equal(sheet.values[1][5], 'Нац', 'existing columns shift right intact');
   assert.equal(env.props.get('sheetName'), 'Виходи в медіа');
-  assert.deepEqual(env.triggers.map((t) => [t.handler, t.kind]), [['handleEdit', 'edit']]);
+  assert.deepEqual(env.triggers.map((t) => [t.handler, t.kind]), [['handleEdit', 'edit'], ['updateDaily', 'daily']]);
   // Running setup again doesn't add a second column or trigger
   env.ctx.setup();
   assert.equal(sheet.values[0].filter((h) => h === 'Охоплення (оцінка)').length, 1);
-  assert.equal(env.triggers.length, 1);
+  assert.equal(env.triggers.length, 2);
 });
 
 test('update fills views, keeps manual values and explains what was not found', () => {

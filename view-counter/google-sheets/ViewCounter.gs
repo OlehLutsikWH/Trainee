@@ -20,6 +20,7 @@ var VC = {
   BATCH_SIZE: 15,               // сторінок, що завантажуються паралельно
   TIME_BUDGET_MS: 4.5 * 60 * 1000, // Google обмежує один запуск ~6 хв; решту — наступним запуском
   MAX_ROWS_ON_EDIT: 25,         // скільки вставлених рядків рахувати одразу при вставці
+  DAILY_HOUR: 6,                // щоденне оновлення переглядів (година за часовим поясом таблиці)
   AUTO: 'авто',
   MANUAL: 'вручну',
   USER_AGENT: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
@@ -63,9 +64,13 @@ function setup() {
     if (t.getHandlerFunction() === 'handleEdit') ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('handleEdit').forSpreadsheet(SpreadsheetApp.getActive()).onEdit().create();
+  // Перегляди ростуть — щодня вранці перераховуємо всі рядки
+  deleteTriggers_('updateDaily');
+  ScriptApp.newTrigger('updateDaily').timeBased().everyDays(1).atHour(VC.DAILY_HOUR).create();
 
   ui.alert('Готово!\n\nТепер:\n• вставте посилання в колонку «' + sheet.getRange(cols.headerRow, cols.url).getValue() +
-    '» — перегляди підтягнуться самі;\n• меню «' + VC.MENU + ' → Оновити дані» оновить усі рядки;\n' +
+    '» — перегляди підтягнуться самі;\n• щодня близько ' + VC.DAILY_HOUR + ':00 перегляди оновлюються автоматично;\n' +
+    '• меню «' + VC.MENU + ' → Оновити дані» оновить усі рядки одразу;\n' +
     '• аудиторію сайту впишіть у «' + VC.REACH_HEADER + '» одного рядка — вона з\'явиться в усіх рядках цього сайту.');
 }
 
@@ -75,6 +80,11 @@ function setup() {
 function updateAll() {
   if (typeof fillHelperRows_ === 'function') fillHelperRows_(getSheet_());
   startUpdate_(null);
+}
+
+/** Щоденне оновлення (тригер за часом, створюється в setup). */
+function updateDaily() {
+  updateAll();
 }
 
 /** Оновлює лише виділені рядки. */
