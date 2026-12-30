@@ -19,7 +19,8 @@
 
 var DASH = {
   LISTS_SHEET: 'Довідники',
-  // Групи, які видно з заголовка / контексту, а не з назви проєкту
+  // Групи, які видно з заголовка / контексту, а не з назви проєкту (лише для проєкту GENERIC_PROJECT)
+  GENERIC_PROJECT: 'Загальне',
   TEXT_GROUPS: [['антаркт|вернадськ', 'Антарктида']],
   SOCIAL: 't\\.me|telegram\\.me|youtu\\.be|youtube\\.com|instagram\\.com|facebook\\.com|fb\\.com|tiktok\\.com|threads\\.net|x\\.com|twitter\\.com',
 };
@@ -128,7 +129,7 @@ function buildLists_(ss, sheet) {
       data.forEach(function (r) {
         var key = String(r[spec[0] - 1]).trim();
         var group = String(r[spec[1] - 1]).trim();
-        if (!key || !group || (spec[2] === 1 && textRe.test(r.join(' ')) && DASH.TEXT_GROUPS.some(function (g) { return g[1] === group; }))) return;
+        if (!key || !group || (spec[2] === 1 && key === DASH.GENERIC_PROJECT && textRe.test(r.join(' ')) && DASH.TEXT_GROUPS.some(function (g) { return g[1] === group; }))) return;
         votes[key] = votes[key] || {};
         votes[key][group] = (votes[key][group] || 0) + 1;
       });
@@ -177,7 +178,7 @@ function fillHelperRows_(sheet) {
     if (L.pgroup && L.project) {
       var text = 'LOWER(' + c('project') + (L.title ? '&" "&' + c('title') : '') + (L.context ? '&" "&' + c('context') : '') + ')';
       var byText = DASH.TEXT_GROUPS.reduce(function (acc, g) {
-        return 'IF(REGEXMATCH(' + text + ',"' + g[0] + '"),"' + g[1] + '",' + acc + ')';
+        return 'IF(AND(TRIM(' + c('project') + ')="' + DASH.GENERIC_PROJECT + '",REGEXMATCH(' + text + ',"' + g[0] + '")),"' + g[1] + '",' + acc + ')';
       }, 'IFERROR(VLOOKUP(TRIM(' + c('project') + '),' + lists + '$A:$B,2,FALSE),TRIM(' + c('project') + '))');
       f.pgroup = '=' + byText;
     }
