@@ -220,10 +220,9 @@ function fillHelperRows_(sheet) {
     filled++;
   });
 
-  if (filled) {
-    SpreadsheetApp.flush();
-    syncDashboardLists_(sheet, cols);
-  }
+  // Нові проєкти / джерела — у списки дашборду (і коли формули в рядках стояли заздалегідь)
+  if (filled) SpreadsheetApp.flush();
+  syncDashboardLists_(sheet, cols);
   return filled;
 }
 
