@@ -14,24 +14,13 @@
  *  3. Порожні службові колонки нових рядків заповнює формулами. Наявні значення не змінює.
  *  4. Нові проєкти й джерела дописує в списки на «Дашборді» та «Джерелах».
  *
- * Далі все відбувається само: при вставці рядка, після імпорту з LOOQME і в меню «Оновити дані».
+ * Далі все відбувається само: при вставці рядка і в меню «Оновити дані».
  */
 
 var DASH = {
   LISTS_SHEET: 'Довідники',
   // Групи, які видно з заголовка / контексту, а не з назви проєкту
   TEXT_GROUPS: [['антаркт|вернадськ', 'Антарктида']],
-  // Назви проєктів з імпорту LOOQME, яких ще немає в таблиці
-  PROJECT_DEFAULTS: [['Ловчики / Лапландія', 'Ловчики'], ['Загальне', 'Фонд / загальне']],
-  TYPE_DEFAULTS: [
-    ['Facebook', 'Соцмережі та подкасти'], ['Instagram', 'Соцмережі та подкасти'],
-    ['Telegram', 'Соцмережі та подкасти'], ['YouTube', 'Соцмережі та подкасти'],
-    ['TikTok', 'Соцмережі та подкасти'], ['Threads', 'Соцмережі та подкасти'],
-    ['X (Twitter)', 'Соцмережі та подкасти'], ['Власний канал фонду', 'Соцмережі та подкасти'],
-    ['Медіа', 'Медіа та інформагентства'], ['Радіо', 'Медіа та інформагентства'],
-    ['ТБ', 'Медіа та інформагентства'], ['Інформагентство', 'Медіа та інформагентства'],
-    ['Преса', 'Медіа та інформагентства'], ['Форум', 'Партнерські та інші сайти'],
-  ],
   SOCIAL: 't\\.me|telegram\\.me|youtu\\.be|youtube\\.com|instagram\\.com|facebook\\.com|fb\\.com|tiktok\\.com|threads\\.net|x\\.com|twitter\\.com',
 };
 
@@ -132,7 +121,7 @@ function buildLists_(ss, sheet) {
   var last = sheet.getLastRow();
   var data = last > cols.headerRow ? sheet.getRange(cols.headerRow + 1, 1, last - cols.headerRow, sheet.getLastColumn()).getValues() : [];
   var textRe = new RegExp(DASH.TEXT_GROUPS.map(function (g) { return g[0]; }).join('|'), 'i');
-  [[cols.project, cols.pgroup, 1, DASH.PROJECT_DEFAULTS], [cols.type, cols.sgroup, 4, DASH.TYPE_DEFAULTS], [cols.level, cols.lgroup, 7, []]]
+  [[cols.project, cols.pgroup, 1], [cols.type, cols.sgroup, 4], [cols.level, cols.lgroup, 7]]
     .forEach(function (spec) {
       if (!spec[0] || !spec[1]) return;
       var votes = {};
@@ -147,7 +136,6 @@ function buildLists_(ss, sheet) {
         var best = Object.keys(votes[k]).sort(function (a, b) { return votes[k][b] - votes[k][a]; })[0];
         return [k, best];
       });
-      spec[3].forEach(function (d) { if (!votes[d[0]]) pairs.push(d); });
       var height = Math.max(lists.getLastRow() - 1, 0);
       var known = {};
       if (height) lists.getRange(2, spec[2], height, 1).getValues().forEach(function (v) { if (v[0] !== '') known[String(v[0]).trim().toLowerCase()] = true; });
