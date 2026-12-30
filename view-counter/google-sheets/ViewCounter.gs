@@ -36,6 +36,7 @@ function onOpen() {
     .addSeparator()
     .addItem('Налаштувати таблицю', 'setup')
     .addItem('Налаштувати імпорт LOOQME', 'setupLooqme')
+    .addItem('Налаштувати дашборд', 'setupDashboard')
     .addToUi();
 }
 
@@ -74,6 +75,7 @@ function setup() {
 
 /** Оновлює перегляди та охоплення в усіх рядках (кнопка / меню «Оновити дані»). */
 function updateAll() {
+  if (typeof fillHelperRows_ === 'function') fillHelperRows_(getSheet_());
   startUpdate_(null);
 }
 
@@ -156,6 +158,8 @@ function updateRows_(sheet, cols, rows, deadline) {
 function handleEdit(e) {
   var sheet = e.range.getSheet();
   if (sheet.getName() !== PropertiesService.getDocumentProperties().getProperty('sheetName')) return;
+  // Службові колонки дашборду (рік, групи, дублі) для нових рядків
+  if (typeof fillHelperRows_ === 'function') fillHelperRows_(sheet);
   var cols = findColumns_(sheet);
   if (!cols.url || !cols.views) return;
   var first = e.range.getRow();

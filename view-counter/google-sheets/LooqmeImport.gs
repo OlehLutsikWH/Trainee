@@ -99,6 +99,7 @@ function runLooqmeImport_() {
       var table = readLooqmeTable_(file);
       var plan = planLooqmeRows_(table, existingKeys_(sheet, cols));
       added = added.concat(writeLooqmeRows_(sheet, plan.items));
+      if (typeof fillHelperRows_ === 'function') fillHelperRows_(sheet);
       stats.added += plan.items.length;
       stats.check += plan.items.filter(function (i) { return i.check.length; }).length;
       stats.duplicates += plan.duplicates;

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const CODE = ['ViewCounter.gs', 'LooqmeImport.gs']
+const CODE = ['ViewCounter.gs', 'LooqmeImport.gs', 'DashboardSetup.gs']
   .map((f) => readFileSync(new URL(`../google-sheets/${f}`, import.meta.url), 'utf8'))
   .join('\n');
 
@@ -421,4 +421,60 @@ test('the LOOQME folder is imported end to end and the report moved to "Імпо
   assert.deepEqual(env.triggers.map((t) => [t.handler, t.after]), [['continueUpdate', 60000]]);
   env.ctx.continueUpdate();
   assert.equal(sheet.values[3][7], 2100);
+});
+
+test('dashboard setup: open-ended ranges, helper formulas for new rows, lists', () => {
+  const H = ['№', 'Проєкт / інфопривід', 'Заголовок / сторінка', 'Джерело', 'URL', 'Дата', 'Тип джерела', 'Перегляди',
+    'Охоплення (оцінка)', 'Рівень', 'Тип згадки', 'Короткий контекст', 'Рік', 'Місяць', 'Група проєктів', 'Група джерел',
+    'Група рівнів', 'Ключ джерела', 'Враховано (1/0)', 'Примітка щодо дати / дубля', 'Ключ URL', 'Перше джерело за рік'];
+  const old = [1, 'Загальне', 'Станція Вернадський', 'Agro', 'https://agro.com/a', new Date(2026, 1, 1), 'Медіа', '', '', 'Національний', '', '',
+    2026, 2, 'Антарктида', 'Медіа та інформагентства', 'Національний', 'agro.com', 1, 'Дата в таблиці', 'agro.com/a', '=V2'];
+  const old2 = [2, 'Загальне', 'Про фонд', 'NV', 'https://nv.ua/b', new Date(2026, 1, 2), 'Медіа', '', '', 'Національний', '', '',
+    2026, 2, 'Фонд / загальне', 'Медіа та інформагентства', 'Національний', 'nv.ua', 1, 'Дата в таблиці', 'nv.ua/b', '=V3'];
+  const fresh = [3, 'Загальне', 'Новий матеріал', 'UNN', 'https://www.unn.ua/c/', new Date(2026, 11, 1), 'Медіа', '', '', 'Національний'];
+  const data = createSheet('Медіамоніторинг', [H, old, old2, fresh]);
+  const formulas = (sh) => ({
+    getFormulas: () => sh.values.map((r) => r.map((v) => (typeof v === 'string' && v.startsWith('=') ? v : ''))),
+  });
+  const dash = createSheet('Дашборд', [
+    ['', 'Проєкт', '2025', '2026'],
+    ['', 'Фонд / загальне', "=COUNTIFS('Медіамоніторинг'!$M$2:$M$237,2025,'Медіамоніторинг'!$O$2:$O$237,$B2)", '=1'],
+    ['', 'Антарктида', "=COUNTIFS('Медіамоніторинг'!$M$2:$M$237,2025)", '=1'],
+  ]);
+  const sheets = [data, dash];
+  for (const sh of sheets) {
+    const base = sh.getRange.bind(sh);
+    sh.getRange = (...a) => Object.assign(base(...a), {
+      ...formulas({ values: base(...a).getValues() }),
+      setFormula(f) { sh.values[a[0] - 1][a[1] - 1] = f; return this; },
+      setFontWeight() { return this; },
+    });
+    sh.getParent = () => ss;
+    sh.setFrozenRows = () => {};
+  }
+  const ss = {
+    toast: () => {}, getSheets: () => sheets, getActiveSheet: () => data,
+    getSheetByName: (n) => sheets.find((s) => s.getName() === n) || null,
+    insertSheet(n) { const s = createSheet(n, [['']]); s.getParent = () => ss; s.setFrozenRows = () => {}; const b = s.getRange.bind(s); s.getRange = (...a) => Object.assign(b(...a), { setFontWeight() { return this; } }); sheets.push(s); return s; },
+  };
+  const env = createEnv(data, {}, { globals: {} });
+  env.ctx.SpreadsheetApp.getActive = () => ss;
+  env.ctx.SpreadsheetApp.flush = () => {};
+  env.ctx.Logger = { log: () => {} };
+  env.ctx.setupDashboard();
+
+  assert.equal(dash.values[1][2], "=COUNTIFS('Медіамоніторинг'!$M$2:$M,2025,'Медіамоніторинг'!$O$2:$O,$B2)");
+  assert.equal(data.values[1][12], 2026, 'existing helper values stay');
+  const row4 = data.values[3];
+  assert.match(row4[12], /^=IF\(\$F4="",YEAR/);
+  assert.match(row4[14], /антаркт\|вернадськ/);
+  assert.match(row4[14], /'Довідники'!\$A:\$B/);
+  assert.match(row4[18], /SUMPRODUCT\(--\(\$U\$2:\$U4=\$U4\)\)/);
+  assert.match(row4[21], /COUNTIFS\(\$M\$2:\$M4,\$M4,\$R\$2:\$R4,\$R4,\$S\$2:\$S4,1\)/);
+  const lists = ss.getSheetByName('Довідники');
+  const projects = Object.fromEntries(lists.values.slice(1).filter((r) => r[0]).map((r) => [r[0], r[1]]));
+  assert.equal(projects['Загальне'], 'Фонд / загальне', 'Антарктида rows do not outvote the general group');
+  assert.ok(env.triggers.some((t) => t.handler === 'handleEdit'));
+  // Second run: nothing new to fill
+  assert.equal(env.ctx.fillHelperRows_(data), 0);
 });
